@@ -303,7 +303,7 @@ struct PlayerView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "antenna.radiowaves.left.and.right")
-                            Text(activeSource?.name.prefix(6) ?? "换源")
+                            Text(String(activeSource?.name.prefix(6) ?? "换源"))
                         }
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
