@@ -1,0 +1,64 @@
+name: Build Unsigned iOS IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Build Hikari.app (Unsigned Release)
+        run: |
+          xcodebuild \
+            -project Hikari.xcodeproj \
+            -scheme Hikari \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package Unsigned IPA
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/Hikari.app Payload/Hikari.app
+          zip -qry Hikari-unsigned.ipa Payload
+          ls -lh Hikari-unsigned.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hikari-unsigned-ipa
+          path: Hikari-unsigned.ipa
+          retention-days: 90
+
+      - name: Publish Latest Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0-latest
+          name: Hikari v1.0.0 (Unsigned IPA)
+          body: |
+            Apple TV 沉浸暗黑毛玻璃风 iOS 动漫聚合客户端（未签名 IPA，可直接自签安装）。
+            - 支持每日放送 / Bangumi 搜索 / 追番与历史
+            - 支持详情页与播放中无缝换源
+            - 支持高帧率 Canvas 弹幕与 XML/JSON 外部弹幕
+            - 支持 HLS (m3u8) 原生离线缓存与 MP4 缓存
+          files: Hikari-unsigned.ipa
+          make_latest: true
