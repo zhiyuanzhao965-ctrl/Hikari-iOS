@@ -268,26 +268,22 @@ final class WebKitSnifferService: NSObject {
 }
 
 extension WebKitSnifferService: WKScriptMessageHandler {
-    nonisolated func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let raw = message.body as? String,
               Self.looksLikeMediaURL(raw),
               let url = URL(string: raw) else { return }
-        Task { @MainActor in
-            self.finishSniffing(with: url)
-        }
+        self.finishSniffing(with: url)
     }
 }
 
 extension WebKitSnifferService: WKNavigationDelegate {
-    nonisolated func webView(
+    func webView(
         _ webView: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
         if let url = navigationAction.request.url, Self.looksLikeMediaURL(url.absoluteString) {
-            Task { @MainActor in
-                self.finishSniffing(with: url)
-            }
+            self.finishSniffing(with: url)
             decisionHandler(.cancel)
             return
         }
