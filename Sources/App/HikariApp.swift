@@ -11,6 +11,9 @@ struct HikariApp: App {
                 .environmentObject(library)
                 .environmentObject(downloads)
                 .preferredColorScheme(.dark)
+                .task {
+                    await library.autoSyncRepositoriesOnLaunch()
+                }
         }
     }
 }

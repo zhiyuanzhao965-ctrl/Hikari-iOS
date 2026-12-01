@@ -52,13 +52,13 @@ jobs:
       - name: Publish Latest Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0-latest
-          name: Hikari v1.0.0 (Unsigned IPA)
+          tag_name: v1.1.0-latest
+          name: Hikari v1.1.0 (Kazumi Rules + Cloud Drive IPA)
           body: |
-            Apple TV 沉浸暗黑毛玻璃风 iOS 动漫聚合客户端（未签名 IPA，可直接自签安装）。
+            Apple TV 沉浸暗黑毛玻璃风 iOS 动漫聚合客户端 v1.1.0（未签名 IPA，可直接自签安装）。
+            - 新增：完整 Kazumi 规则兼容（JSON / Base64 / 规则仓库启动自动同步 + XPath 解析 + 隐式 WKWebView 视频嗅探）
+            - 新增：原生云盘与媒体库直连（Alist v3 / WebDAV / Emby / Jellyfin）
             - 支持每日放送 / Bangumi 搜索 / 追番与历史
-            - 支持详情页与播放中无缝换源
-            - 支持高帧率 Canvas 弹幕与 XML/JSON 外部弹幕
-            - 支持 HLS (m3u8) 原生离线缓存与 MP4 缓存
+            - 支持详情页与播放中无缝换源、高帧率 Canvas 弹幕与 HLS/MP4 离线缓存
           files: Hikari-unsigned.ipa
           make_latest: true

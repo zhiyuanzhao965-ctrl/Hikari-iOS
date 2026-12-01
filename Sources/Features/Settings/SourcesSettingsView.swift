@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Sources, Danmaku & App Settings View
+// MARK: - Sources, Kazumi Repositories, Danmaku & App Settings View
 
 struct SourcesSettingsView: View {
     @EnvironmentObject private var library: LibraryStore
@@ -8,8 +8,15 @@ struct SourcesSettingsView: View {
 
     @State private var showImportJSONSheet = false
     @State private var showQuickAddSheet = false
-    @State private var jsonInput = SourceRule.sampleJSONTemplate
+    @State private var showAddRepoSheet = false
+    @State private var jsonInput = KazumiRule.sampleTemplate
     @State private var importMessage: String? = nil
+    @State private var repoStatusMessage: String? = nil
+
+    // Add Kazumi Repo Form
+    @State private var repoName = ""
+    @State private var repoIndexURL = ""
+    @State private var repoAutoSync = true
 
     // Quick add form state
     @State private var newName = ""
@@ -25,7 +32,80 @@ struct SourcesSettingsView: View {
                 AppleTVTheme.background.ignoresSafeArea()
 
                 List {
-                    // Section 1: Multi-Source Management
+                    // Section 1: Kazumi Rule Repositories (Auto-Sync on Launch)
+                    Section {
+                        ForEach(library.ruleRepositories) { repo in
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(repo.name)
+                                        .font(.headline)
+                                        .foregroundStyle(.white)
+                                    Text(repo.indexURL)
+                                        .font(.caption2)
+                                        .foregroundStyle(AppleTVTheme.textSecondary)
+                                        .lineLimit(1)
+                                    HStack(spacing: 8) {
+                                        Text(repo.autoSyncOnLaunch ? "启动自动同步" : "手动同步")
+                                            .font(.caption2)
+                                            .foregroundStyle(AppleTVTheme.accent)
+                                        if repo.lastRuleCount > 0 {
+                                            Text("已同步 \(repo.lastRuleCount) 条规则")
+                                                .font(.caption2)
+                                                .foregroundStyle(.green)
+                                        }
+                                    }
+                                }
+                                Spacer()
+                                Button {
+                                    Task {
+                                        repoStatusMessage = "正在同步 \(repo.name)..."
+                                        do {
+                                            let count = try await library.syncRepository(repo)
+                                            repoStatusMessage = "同步成功：导入/更新了 \(count) 条 Kazumi 规则！"
+                                        } catch {
+                                            repoStatusMessage = "同步失败：\(error.localizedDescription)"
+                                        }
+                                    }
+                                } label: {
+                                    Image(systemName: "arrow.triangle.2.circlepath")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                        .padding(8)
+                                        .glassPill()
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .listRowBackground(AppleTVTheme.elevatedSurface)
+                            .swipeActions(edge: .trailing) {
+                                Button(role: .destructive) {
+                                    library.deleteRepository(id: repo.id)
+                                } label: {
+                                    Label("删除", systemImage: "trash")
+                                }
+                            }
+                        }
+
+                        if let repoStatusMessage {
+                            Text(repoStatusMessage)
+                                .font(.caption)
+                                .foregroundStyle(repoStatusMessage.contains("成功") ? .green : AppleTVTheme.gold)
+                                .listRowBackground(AppleTVTheme.elevatedSurface)
+                        }
+
+                        Button {
+                            showAddRepoSheet = true
+                        } label: {
+                            Label("添加 Kazumi 规则仓库（启动自动拉源）", systemImage: "shippingbox.fill")
+                                .foregroundStyle(AppleTVTheme.accent)
+                        }
+                        .listRowBackground(AppleTVTheme.elevatedSurface)
+                    } header: {
+                        Text("Kazumi 规则仓库订阅")
+                    } footer: {
+                        Text("填入兼容 Kazumi 的规则仓库 index.json 链接后，每次启动 App 会自动同步并更新全部规则。")
+                    }
+
+                    // Section 2: Installed Sources & Kazumi Rules
                     Section {
                         ForEach(library.sources) { source in
                             HStack(spacing: 12) {
@@ -69,18 +149,18 @@ struct SourcesSettingsView: View {
                         }
 
                         Button {
-                            showQuickAddSheet = true
+                            showImportJSONSheet = true
                         } label: {
-                            Label("快捷添加播放源", systemImage: "plus.circle.fill")
-                                .foregroundStyle(AppleTVTheme.accent)
+                            Label("导入 Kazumi 规则 (JSON / Base64)", systemImage: "doc.badge.plus")
+                                .foregroundStyle(.white)
                         }
                         .listRowBackground(AppleTVTheme.elevatedSurface)
 
                         Button {
-                            showImportJSONSheet = true
+                            showQuickAddSheet = true
                         } label: {
-                            Label("导入 JSON 规则源", systemImage: "doc.badge.plus")
-                                .foregroundStyle(.white)
+                            Label("快捷添加直链 / JSON 接口源", systemImage: "plus.circle.fill")
+                                .foregroundStyle(AppleTVTheme.accent)
                         }
                         .listRowBackground(AppleTVTheme.elevatedSurface)
 
@@ -92,12 +172,10 @@ struct SourcesSettingsView: View {
                         }
                         .listRowBackground(AppleTVTheme.elevatedSurface)
                     } header: {
-                        Text("播放源管理（支持换源与规则扩展）")
-                    } footer: {
-                        Text("支持模板变量：{bangumi_id}、{episode}、{episode_pad}、{keyword}，可配置 JSON 接口源、网页正则源或 M3U8/MP4 直链。")
+                        Text("已安装播放源 (\(library.sources.count))")
                     }
 
-                    // Section 2: Default Danmaku Preferences
+                    // Section 3: Default Danmaku Preferences
                     Section("弹幕默认设置") {
                         Toggle("默认开启弹幕", isOn: $library.danmakuSettings.isEnabled)
                             .listRowBackground(AppleTVTheme.elevatedSurface)
@@ -125,12 +203,12 @@ struct SourcesSettingsView: View {
                         .listRowBackground(AppleTVTheme.elevatedSurface)
                     }
 
-                    // Section 3: About
+                    // Section 4: About
                     Section("关于 Hikari") {
                         HStack {
                             Text("版本")
                             Spacer()
-                            Text("1.0.0 (Apple TV Edition)")
+                            Text("1.1.0 (Kazumi + Cloud Edition)")
                                 .foregroundStyle(.secondary)
                         }
                         .listRowBackground(AppleTVTheme.elevatedSurface)
@@ -156,6 +234,9 @@ struct SourcesSettingsView: View {
             }
             .navigationTitle("源与设置")
             .navigationBarTitleDisplayMode(.large)
+            .sheet(isPresented: $showAddRepoSheet) {
+                addRepositorySheet
+            }
             .sheet(isPresented: $showImportJSONSheet) {
                 importJSONSheet
             }
@@ -165,12 +246,59 @@ struct SourcesSettingsView: View {
         }
     }
 
-    // MARK: - Import JSON Sheet
+    // MARK: - Add Kazumi Repo Sheet
+
+    private var addRepositorySheet: some View {
+        NavigationStack {
+            Form {
+                Section("规则仓库信息") {
+                    TextField("仓库名称（如：我的 Kazumi 规则库）", text: $repoName)
+                    TextField("index.json 完整 URL", text: $repoIndexURL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                    Toggle("启动 App 时自动同步更新", isOn: $repoAutoSync)
+                }
+            }
+            .navigationTitle("添加规则仓库")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { showAddRepoSheet = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("添加并同步") {
+                        let url = repoIndexURL.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let name = repoName
+                        let auto = repoAutoSync
+                        library.addRepository(name: name, indexURL: url, autoSync: auto)
+                        repoName = ""
+                        repoIndexURL = ""
+                        showAddRepoSheet = false
+                        if let latest = library.ruleRepositories.last {
+                            Task {
+                                repoStatusMessage = "正在同步 \(latest.name)..."
+                                do {
+                                    let count = try await library.syncRepository(latest)
+                                    repoStatusMessage = "同步成功：已导入 \(count) 条 Kazumi 规则！"
+                                } catch {
+                                    repoStatusMessage = "同步失败：\(error.localizedDescription)"
+                                }
+                            }
+                        }
+                    }
+                    .disabled(repoIndexURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+
+    // MARK: - Import JSON / Base64 Sheet
 
     private var importJSONSheet: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
-                Text("粘贴单个 SourceRule JSON 对象或数组：")
+                Text("支持直接粘贴 Kazumi 规则 JSON、Kazumi Base64 分享串（含 kazumi://）或 Hikari 规则 JSON：")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -186,24 +314,24 @@ struct SourcesSettingsView: View {
                 }
 
                 HStack(spacing: 12) {
-                    Button("填入模板") {
-                        jsonInput = SourceRule.sampleJSONTemplate
+                    Button("Kazumi 模板") {
+                        jsonInput = KazumiRule.sampleTemplate
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .glassPill()
 
                     Button("导入规则") {
-                        do {
-                            let count = try library.importSourceJSON(jsonInput)
-                            importMessage = "成功导入 \(count) 条播放源！"
-                            Task {
+                        Task {
+                            do {
+                                let count = try await library.importSourceJSON(jsonInput)
+                                importMessage = "成功导入 \(count) 条播放源！"
                                 try? await Task.sleep(for: .seconds(0.9))
                                 showImportJSONSheet = false
                                 importMessage = nil
+                            } catch {
+                                importMessage = "解析失败：\(error.localizedDescription)"
                             }
-                        } catch {
-                            importMessage = "JSON 解析失败：\(error.localizedDescription)"
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -214,7 +342,7 @@ struct SourcesSettingsView: View {
                 }
             }
             .padding(20)
-            .navigationTitle("导入 JSON 规则源")
+            .navigationTitle("导入规则源")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -230,11 +358,11 @@ struct SourcesSettingsView: View {
         NavigationStack {
             Form {
                 Section("基本信息") {
-                    TextField("线路名称（如：自建 Emby / 极速线路）", text: $newName)
+                    TextField("线路名称（如：极速 HLS 线路）", text: $newName)
                     TextField("简介", text: $newSubtitle)
                     TextField("清晰度标签（如 1080P HLS）", text: $newQuality)
                     Picker("源类型", selection: $newType) {
-                        ForEach(SourceRuleType.allCases) { type in
+                        ForEach([SourceRuleType.directStream, .jsonFeed, .htmlRegex]) { type in
                             Text(type.displayName).tag(type)
                         }
                     }

@@ -6,8 +6,9 @@ struct RootTabView: View {
     enum Tab: Int, CaseIterable, Identifiable {
         case discover = 0
         case search = 1
-        case library = 2
-        case settings = 3
+        case cloud = 2
+        case library = 3
+        case settings = 4
 
         var id: Int { rawValue }
 
@@ -15,6 +16,7 @@ struct RootTabView: View {
             switch self {
             case .discover: return "探索"
             case .search: return "搜索"
+            case .cloud: return "云盘"
             case .library: return "片库"
             case .settings: return "线路"
             }
@@ -24,6 +26,7 @@ struct RootTabView: View {
             switch self {
             case .discover: return "sparkles.tv.fill"
             case .search: return "magnifyingglass"
+            case .cloud: return "externaldrive.badge.icloud"
             case .library: return "square.stack.fill"
             case .settings: return "slider.horizontal.3"
             }
@@ -41,6 +44,8 @@ struct RootTabView: View {
                     DiscoverView()
                 case .search:
                     SearchView()
+                case .cloud:
+                    CloudDriveView()
                 case .library:
                     LibraryView()
                 case .settings:
@@ -56,7 +61,7 @@ struct RootTabView: View {
     }
 
     private var floatingTabBar: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             ForEach(Tab.allCases) { tab in
                 let isSelected = selectedTab == tab
                 Button {
@@ -64,18 +69,18 @@ struct RootTabView: View {
                         selectedTab = tab
                     }
                 } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         Image(systemName: tab.icon)
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(size: 15, weight: .semibold))
                         if isSelected {
                             Text(tab.title)
-                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
                                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
                         }
                     }
                     .foregroundStyle(isSelected ? .black : .white.opacity(0.75))
-                    .padding(.horizontal, isSelected ? 18 : 14)
-                    .padding(.vertical, 11)
+                    .padding(.horizontal, isSelected ? 15 : 12)
+                    .padding(.vertical, 10)
                     .background {
                         if isSelected {
                             Capsule()

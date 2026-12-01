@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - Persistent App Store (Favorites, History, Sources, Danmaku Settings)
+// MARK: - Persistent App Store (Favorites, History, Sources, Kazumi Repos, Cloud Drives, Danmaku)
 
 @MainActor
 final class LibraryStore: ObservableObject {
@@ -9,13 +9,18 @@ final class LibraryStore: ObservableObject {
     @Published var favorites: [AnimeItem] = []
     @Published var watchHistory: [WatchHistoryEntry] = []
     @Published var sources: [SourceRule] = []
+    @Published var ruleRepositories: [RuleRepositoryConfig] = []
+    @Published var cloudServers: [CloudServerConfig] = []
     @Published var selectedSourceID: String = SourceEngine.defaultSources.first?.id ?? ""
     @Published var danmakuSettings: DanmakuSettings = DanmakuSettings()
+    @Published var isSyncingRepos: Bool = false
 
     private let defaults = UserDefaults.standard
     private let favoritesKey = "hikari.favorites.v1"
     private let historyKey = "hikari.history.v1"
     private let sourcesKey = "hikari.sources.v1"
+    private let reposKey = "hikari.repos.v1"
+    private let cloudServersKey = "hikari.cloudServers.v1"
     private let selectedSourceKey = "hikari.selectedSource.v1"
     private let danmakuSettingsKey = "hikari.danmakuSettings.v1"
 
@@ -82,7 +87,7 @@ final class LibraryStore: ObservableObject {
         save(watchHistory, forKey: historyKey)
     }
 
-    // MARK: - Sources
+    // MARK: - Sources & Kazumi Rules
 
     func selectSource(_ sourceID: String) {
         selectedSourceID = sourceID
@@ -93,12 +98,22 @@ final class LibraryStore: ObservableObject {
         if let idx = sources.firstIndex(where: { $0.id == rule.id }) {
             sources[idx] = rule
         } else {
-            sources.append(rule)
+            sources.insert(rule, at: 0)
         }
         save(sources, forKey: sourcesKey)
     }
 
-    func importSourceJSON(_ jsonString: String) throws -> Int {
+    func importSourceJSON(_ jsonString: String) async throws -> Int {
+        // 1. Try Kazumi rule format (JSON / Array / Base64 / kazumi://) first
+        if let kazumiRules = try? await KazumiEngine.shared.decodeRules(from: jsonString),
+           !kazumiRules.isEmpty {
+            for kRule in kazumiRules {
+                addOrUpdateSource(SourceRule.fromKazumi(kRule))
+            }
+            return kazumiRules.count
+        }
+
+        // 2. Fallback to Hikari SourceRule JSON
         guard let data = jsonString.data(using: .utf8) else {
             throw URLError(.cannotDecodeContentData)
         }
@@ -133,6 +148,58 @@ final class LibraryStore: ObservableObject {
         defaults.set(selectedSourceID, forKey: selectedSourceKey)
     }
 
+    // MARK: - Kazumi Rule Repositories (Auto-Sync on Launch)
+
+    func addRepository(name: String, indexURL: String, autoSync: Bool = true) {
+        let config = RuleRepositoryConfig(
+            name: name.isEmpty ? "Kazumi 规则仓库" : name,
+            indexURL: indexURL.trimmingCharacters(in: .whitespacesAndNewlines),
+            autoSyncOnLaunch: autoSync
+        )
+        ruleRepositories.append(config)
+        save(ruleRepositories, forKey: reposKey)
+    }
+
+    func deleteRepository(id: UUID) {
+        ruleRepositories.removeAll { $0.id == id }
+        save(ruleRepositories, forKey: reposKey)
+    }
+
+    func syncRepository(_ repo: RuleRepositoryConfig) async throws -> Int {
+        let fetched = try await KazumiEngine.shared.syncRepository(indexURLString: repo.indexURL)
+        for kRule in fetched {
+            addOrUpdateSource(SourceRule.fromKazumi(kRule))
+        }
+        if let idx = ruleRepositories.firstIndex(where: { $0.id == repo.id }) {
+            ruleRepositories[idx].lastSyncedAt = Date()
+            ruleRepositories[idx].lastRuleCount = fetched.count
+            save(ruleRepositories, forKey: reposKey)
+        }
+        return fetched.count
+    }
+
+    func autoSyncRepositoriesOnLaunch() async {
+        let targets = ruleRepositories.filter(\.autoSyncOnLaunch)
+        guard !targets.isEmpty else { return }
+        isSyncingRepos = true
+        for repo in targets {
+            _ = try? await syncRepository(repo)
+        }
+        isSyncingRepos = false
+    }
+
+    // MARK: - Cloud Drive Servers (Alist / WebDAV / Emby / Jellyfin)
+
+    func addCloudServer(_ config: CloudServerConfig) {
+        cloudServers.append(config)
+        save(cloudServers, forKey: cloudServersKey)
+    }
+
+    func deleteCloudServer(id: UUID) {
+        cloudServers.removeAll { $0.id == id }
+        save(cloudServers, forKey: cloudServersKey)
+    }
+
     // MARK: - Danmaku Settings
 
     func saveDanmakuSettings() {
@@ -144,6 +211,8 @@ final class LibraryStore: ObservableObject {
     private func loadAll() {
         favorites = load([AnimeItem].self, forKey: favoritesKey) ?? []
         watchHistory = load([WatchHistoryEntry].self, forKey: historyKey) ?? []
+        ruleRepositories = load([RuleRepositoryConfig].self, forKey: reposKey) ?? []
+        cloudServers = load([CloudServerConfig].self, forKey: cloudServersKey) ?? []
         let savedSources = load([SourceRule].self, forKey: sourcesKey)
         if let savedSources, !savedSources.isEmpty {
             sources = savedSources

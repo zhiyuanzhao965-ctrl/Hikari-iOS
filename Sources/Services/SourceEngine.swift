@@ -162,6 +162,12 @@ actor SourceEngine {
                 isHLS: isHLS,
                 danmakuURL: danmakuURL
             )
+
+        case .kazumi:
+            guard let kRule = rule.kazumiRule else {
+                throw URLError(.badURL)
+            }
+            return try await KazumiEngine.shared.resolveStream(for: anime, episode: episode, rule: kRule)
         }
     }
 }
